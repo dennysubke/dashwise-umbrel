@@ -22,3 +22,6 @@ probe dashwise 3000/ 'r.status>=200 && r.status<400'
 run jobs jobs
 probe jobs 3001/ 'r.status===404 || r.status===401'
 docker exec jobs node -e 'fetch("http://pocketbase:8090/api/collections/_superusers/auth-with-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identity:process.env.PB_ADMIN_EMAIL,password:process.env.PB_ADMIN_PASSWORD})}).then(r=>process.exit(r.ok?0:1))'
+if [ "${CAPTURE:-no}" = yes ]; then
+  .venv/bin/python preview.py "$(docker inspect -f '{{.NetworkSettings.Networks.suite.IPAddress}}' dashwise)"
+fi
