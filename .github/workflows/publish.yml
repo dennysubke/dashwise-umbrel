@@ -1,0 +1,56 @@
+name: Build and verify Dashwise
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/dennysubke/dashwise-umbrel
+concurrency: dashwise-publish
+jobs:
+  build:
+    if: github.repository == 'dennysubke/dashwise-umbrel'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: sh build.sh
+      - run: |
+          test "$(docker image inspect -f '{{.Architecture}}' local/dashwise:0.5)" = '${{ matrix.arch }}'
+          sh test.sh
+      - name: Push the tested native image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          trap 'docker logout ghcr.io' EXIT
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$IMAGE:$GITHUB_SHA-${{ matrix.arch }}"
+          docker tag local/dashwise:0.5 "$tag"
+          docker push "$tag"
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: build
+    steps:
+      - name: Assemble both native manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          trap 'docker logout ghcr.io' EXIT
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for arch in amd64 arm64; do
+            digest=$(docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA-$arch" --format '{{json .Manifest}}' | jq -er '.digest')
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+            refs+=("$IMAGE@$digest")
+          done
+          docker buildx imagetools create -t "$IMAGE:0.5" "${refs[@]}"
+          docker buildx imagetools inspect --raw "$IMAGE:0.5" | jq -e '[.manifests[].platform | select(.os=="linux").architecture] | sort == ["amd64","arm64"]'
