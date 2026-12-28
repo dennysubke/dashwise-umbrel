@@ -60,5 +60,6 @@ with sync_playwright() as pw:
         assert urlsplit(page.url).path == path and not page.locator('input[type=password]').count()
         assert not page.get_by_text('Application error', exact=False).count()
         page.screenshot(path=f'views/{i}.png')
-        print(path, 'error screen:', bool(page.get_by_text('Reload',exact=True).count()))
+        assert not page.get_by_text('Reload', exact=True).count(), path
+        print(path, 'rendered')
     browser.close()
