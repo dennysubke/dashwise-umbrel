@@ -3,6 +3,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_PB_URL=http://pocketbase:8090 NEXT_PUB
 WORKDIR /app
 FROM base AS build
 COPY source/ .
+COPY defaults.cjs ./
+RUN node defaults.cjs
 RUN npm install --ignore-scripts --package-lock-only --save-exact --no-fund --no-audit next@16.5.3 react@19.2.9 react-dom@19.2.9 && npm ci --no-fund --no-audit && mv jobs /jobs && npm run build && mv /jobs jobs
 RUN cd jobs && npm ci --no-fund --no-audit
 FROM base AS tools
